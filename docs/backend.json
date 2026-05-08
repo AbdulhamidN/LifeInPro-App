@@ -77,6 +77,19 @@
         "monthId": { "type": "string" }
       },
       "required": ["amount", "category", "date", "monthId"]
+    },
+    "Idea": {
+      "title": "Idea",
+      "description": "A creative spark with text and optional image.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "imageUrl": { "type": "string", "description": "Data URI of the image" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "suggestion": { "type": "string" }
+      },
+      "required": ["title", "content", "createdAt"]
     }
   },
   "auth": {
@@ -98,6 +111,10 @@
     "/users/{userId}/expenses/{expenseId}": {
       "schema": "Expense",
       "description": "Individual expenses logged by the user."
+    },
+    "/users/{userId}/ideas/{ideaId}": {
+      "schema": "Idea",
+      "description": "User's creative ideas and sparks."
     }
   }
 }
