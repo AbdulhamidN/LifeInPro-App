@@ -39,9 +39,9 @@ export default function Dashboard() {
             <Wallet className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">$1,240.50</div>
+            <div className="text-2xl font-bold">ETB 1,240.50</div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Monthly limit: $2,500
+              Monthly limit: ETB 2,500
             </p>
           </CardContent>
         </Card>

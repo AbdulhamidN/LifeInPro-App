@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useMemo } from "react"
@@ -102,8 +101,8 @@ export default function Finance() {
             <CardTitle className="text-sm font-medium opacity-80">Budget Remaining</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">${remaining.toLocaleString()}</div>
-            <p className="text-xs opacity-70 mt-1">From total: ${budget?.totalLimit || 0}</p>
+            <div className="text-3xl font-bold">ETB {remaining.toLocaleString()}</div>
+            <p className="text-xs opacity-70 mt-1">From total: ETB {budget?.totalLimit || 0}</p>
           </CardContent>
         </Card>
         <Card>
@@ -111,7 +110,7 @@ export default function Finance() {
             <CardTitle className="text-sm font-medium">Total Spent</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-destructive">-${totalSpent.toLocaleString()}</div>
+            <div className="text-3xl font-bold text-destructive">-ETB {totalSpent.toLocaleString()}</div>
             <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
               <TrendingDown className="h-3 w-3" /> {Math.round((totalSpent / (budget?.totalLimit || 1)) * 100)}% of limit
             </div>
@@ -150,10 +149,10 @@ export default function Finance() {
                   return (
                     <TableRow key={i}>
                       <TableCell className="font-medium">{cat.name}</TableCell>
-                      <TableCell>${cat.allocated}</TableCell>
-                      <TableCell>${spentInCat}</TableCell>
+                      <TableCell>ETB {cat.allocated}</TableCell>
+                      <TableCell>ETB {spentInCat}</TableCell>
                       <TableCell className={`text-right ${cat.allocated - spentInCat < 0 ? 'text-destructive' : 'text-emerald-600'}`}>
-                        ${(cat.allocated - spentInCat).toFixed(2)}
+                        ETB {(cat.allocated - spentInCat).toFixed(2)}
                       </TableCell>
                     </TableRow>
                   )
@@ -176,7 +175,7 @@ export default function Finance() {
                     <p className="text-sm font-bold">{exp.category}</p>
                     <p className="text-xs text-muted-foreground">{format(new Date(exp.date), "MMM dd")}</p>
                   </div>
-                  <div className="text-destructive font-mono">-${exp.amount.toFixed(2)}</div>
+                  <div className="text-destructive font-mono">-ETB {exp.amount.toFixed(2)}</div>
                 </div>
               ))}
               {expenses.length === 0 && <p className="text-center text-muted-foreground py-8">No expenses logged yet.</p>}
@@ -193,7 +192,7 @@ export default function Finance() {
           </DialogHeader>
           <div className="space-y-6 py-4">
             <div className="space-y-2">
-              <Label>Total Monthly Limit</Label>
+              <Label>Total Monthly Limit (ETB)</Label>
               <Input 
                 type="number" 
                 value={totalLimit} 
@@ -247,7 +246,7 @@ export default function Finance() {
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Amount</Label>
+              <Label>Amount (ETB)</Label>
               <Input 
                 type="number" 
                 value={newExpenseAmount}
