@@ -12,7 +12,8 @@
           "items": {
             "type": "object",
             "properties": {
-              "hour": { "type": "number" },
+              "startTime": { "type": "string" },
+              "endTime": { "type": "string" },
               "activity": { "type": "string" },
               "category": { "type": "string" }
             }
@@ -22,7 +23,7 @@
     },
     "DailySchedule": {
       "title": "Daily Schedule",
-      "description": "The hourly schedule for a specific day.",
+      "description": "The custom time intervals for a specific day.",
       "type": "object",
       "properties": {
         "date": { "type": "string", "format": "date" },
@@ -31,7 +32,9 @@
           "items": {
             "type": "object",
             "properties": {
-              "hour": { "type": "number" },
+              "id": { "type": "string" },
+              "startTime": { "type": "string", "description": "Format: HH:mm" },
+              "endTime": { "type": "string", "description": "Format: HH:mm" },
               "activity": { "type": "string" },
               "category": { "type": "string" },
               "isCompleted": { "type": "boolean" }
@@ -86,7 +89,7 @@
     },
     "/users/{userId}/schedules/{date}": {
       "schema": "DailySchedule",
-      "description": "Daily hourly schedules."
+      "description": "Daily custom time schedules."
     },
     "/users/{userId}/budgets/{monthId}": {
       "schema": "MonthlyBudget",

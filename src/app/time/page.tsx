@@ -1,7 +1,7 @@
 
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,58 +9,101 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Clock, Plus, AlertTriangle, CheckCircle2, Calendar as CalendarIcon, Save } from "lucide-react"
-import { useFirestore, useUser, useDoc, useCollection } from "@/firebase"
-import { doc, setDoc, collection, query, where, Timestamp } from "firebase/firestore"
-import { format, startOfToday, addHours, startOfHour } from "date-fns"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "@/components/ui/dialog"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Clock, Plus, AlertTriangle, CheckCircle2, Save, Trash2, Calendar as CalendarIcon } from "lucide-react"
+import { useFirestore, useUser, useDoc } from "@/firebase"
+import { doc, setDoc } from "firebase/firestore"
+import { format, parse, differenceInMinutes, startOfDay, addMinutes } from "date-fns"
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts"
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i)
+type TimeBlock = {
+  id: string
+  startTime: string // HH:mm
+  endTime: string // HH:mm
+  activity: string
+  category: string
+  isCompleted: boolean
+}
 
 export default function TimeTracking() {
   const { user } = useUser()
   const db = useFirestore()
   const [selectedDate, setSelectedDate] = useState(format(new Date(), "yyyy-MM-dd"))
-  const [editingBlock, setEditingBlock] = useState<{ hour: number; activity: string; category: string } | null>(null)
+  const [isAddingBlock, setIsAddingBlock] = useState(false)
+  const [editingBlock, setEditingBlock] = useState<Partial<TimeBlock> | null>(null)
 
   const schedulePath = user ? `users/${user.uid}/schedules/${selectedDate}` : null
-  const { data: schedule, loading } = useDoc(schedulePath)
+  const { data: schedule } = useDoc(schedulePath)
 
-  const blocks = useMemo(() => {
-    const existingBlocks = schedule?.blocks || []
-    return HOURS.map(h => {
-      const found = existingBlocks.find((b: any) => b.hour === h)
-      return found || { hour: h, activity: "", category: "Unscheduled", isCompleted: false }
-    })
+  const blocks: TimeBlock[] = useMemo(() => {
+    return (schedule?.blocks || []).sort((a: TimeBlock, b: TimeBlock) => a.startTime.localeCompare(b.startTime))
   }, [schedule])
 
-  const unscheduledHours = useMemo(() => {
-    return blocks.filter(b => !b.activity || b.category === "Unscheduled").map(b => b.hour)
+  const gaps = useMemo(() => {
+    const foundGaps: { start: string; end: string }[] = []
+    let currentTime = "00:00"
+
+    blocks.forEach(block => {
+      if (block.startTime > currentTime) {
+        foundGaps.push({ start: currentTime, end: block.startTime })
+      }
+      currentTime = block.endTime > currentTime ? block.endTime : currentTime
+    })
+
+    if (currentTime < "23:59") {
+      foundGaps.push({ start: currentTime, end: "23:59" })
+    }
+
+    return foundGaps
   }, [blocks])
 
   const stats = useMemo(() => {
-    const categories: Record<string, number> = {}
-    blocks.forEach(b => {
-      if (b.activity) {
-        categories[b.category] = (categories[b.category] || 0) + 1
-      }
+    const categoryTotals: Record<string, number> = {}
+    blocks.forEach(block => {
+      const start = parse(block.startTime, "HH:mm", new Date())
+      const end = parse(block.endTime, "HH:mm", new Date())
+      const duration = differenceInMinutes(end, start) / 60
+      categoryTotals[block.category] = (categoryTotals[block.category] || 0) + duration
     })
-    return Object.entries(categories).map(([name, value]) => ({ name, value }))
+    return Object.entries(categoryTotals).map(([name, value]) => ({ name, value: parseFloat(value.toFixed(2)) }))
   }, [blocks])
 
   const handleSaveBlock = () => {
-    if (!editingBlock || !user || !db) return
-    
-    const newBlocks = blocks.map(b => 
-      b.hour === editingBlock.hour ? { ...b, ...editingBlock } : b
-    )
+    if (!editingBlock?.startTime || !editingBlock?.endTime || !editingBlock?.activity || !user || !db) return
+
+    const newBlock = {
+      id: editingBlock.id || Math.random().toString(36).substr(2, 9),
+      startTime: editingBlock.startTime,
+      endTime: editingBlock.endTime,
+      activity: editingBlock.activity,
+      category: editingBlock.category || "Work",
+      isCompleted: editingBlock.isCompleted || false
+    }
+
+    let updatedBlocks: TimeBlock[]
+    if (editingBlock.id) {
+      updatedBlocks = blocks.map(b => b.id === editingBlock.id ? newBlock : b)
+    } else {
+      updatedBlocks = [...blocks, newBlock]
+    }
 
     setDoc(doc(db, `users/${user.uid}/schedules/${selectedDate}`), {
       date: selectedDate,
-      blocks: newBlocks
+      blocks: updatedBlocks
     }, { merge: true })
-    
+
     setEditingBlock(null)
+    setIsAddingBlock(false)
+  }
+
+  const handleDeleteBlock = (id: string) => {
+    if (!user || !db) return
+    const updatedBlocks = blocks.filter(b => b.id !== id)
+    setDoc(doc(db, `users/${user.uid}/schedules/${selectedDate}`), {
+      date: selectedDate,
+      blocks: updatedBlocks
+    }, { merge: true })
   }
 
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#8b5cf6']
@@ -70,131 +113,83 @@ export default function TimeTracking() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Time OS</h1>
-          <p className="text-muted-foreground">Schedule every hour. Eliminate gaps.</p>
+          <p className="text-muted-foreground">Define your own intervals. Master your day.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-4">
           <Input 
             type="date" 
             value={selectedDate} 
             onChange={(e) => setSelectedDate(e.target.value)}
             className="w-40"
           />
+          <Button onClick={() => { setEditingBlock({}); setIsAddingBlock(true); }}>
+            <Plus className="h-4 w-4 mr-2" /> Add Interval
+          </Button>
         </div>
       </div>
 
-      {unscheduledHours.length > 0 && (
+      {gaps.length > 0 && (
         <Alert variant="destructive" className="bg-destructive/10 border-destructive/20 text-destructive">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Unscheduled Time Detected</AlertTitle>
+          <AlertTitle>Gaps Detected</AlertTitle>
           <AlertDescription>
-            You have {unscheduledHours.length} unscheduled hours today: {unscheduledHours.join(", ")}. Fill them now!
+            You have {gaps.length} unscheduled intervals today: {gaps.map(g => `${g.start}-${g.end}`).join(", ")}. Fill them now!
           </AlertDescription>
         </Alert>
       )}
 
       <Tabs defaultValue="schedule" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="schedule">Daily Schedule</TabsTrigger>
-          <TabsTrigger value="review">End-of-Day Review</TabsTrigger>
+          <TabsTrigger value="schedule">Schedule</TabsTrigger>
           <TabsTrigger value="stats">Analytics</TabsTrigger>
         </TabsList>
 
         <TabsContent value="schedule" className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {blocks.map((block) => (
-            <Card key={block.hour} className={`relative overflow-hidden transition-all hover:shadow-md ${block.activity ? 'border-primary/20' : 'border-dashed'}`}>
+            <Card key={block.id} className="relative overflow-hidden group hover:shadow-lg transition-all border-primary/20">
               <CardHeader className="p-4 pb-2">
                 <div className="flex justify-between items-center">
-                  <Badge variant="outline" className="text-[10px]">
-                    {format(addHours(startOfToday(), block.hour), "hh:00 a")}
+                  <Badge variant="outline" className="font-mono">
+                    {block.startTime} - {block.endTime}
                   </Badge>
-                  {block.activity ? (
-                    <Badge className={block.isCompleted ? "bg-emerald-500" : "bg-primary"}>
-                      {block.category}
-                    </Badge>
-                  ) : (
-                    <Badge variant="secondary" className="bg-muted text-muted-foreground">Gaps</Badge>
-                  )}
+                  <Badge className={block.isCompleted ? "bg-emerald-500" : "bg-primary"}>
+                    {block.category}
+                  </Badge>
                 </div>
               </CardHeader>
-              <CardContent className="p-4 pt-0">
-                {editingBlock?.hour === block.hour ? (
-                  <div className="space-y-3 mt-2">
-                    <Input 
-                      placeholder="What are you doing?" 
-                      value={editingBlock.activity}
-                      onChange={e => setEditingBlock({...editingBlock, activity: e.target.value})}
-                      autoFocus
-                    />
-                    <select 
-                      className="w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
-                      value={editingBlock.category}
-                      onChange={e => setEditingBlock({...editingBlock, category: e.target.value})}
-                    >
-                      <option value="Work">Work</option>
-                      <option value="Learning">Learning</option>
-                      <option value="Health">Health</option>
-                      <option value="Rest">Rest</option>
-                      <option value="Chores">Chores</option>
-                      <option value="Social">Social</option>
-                    </select>
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={handleSaveBlock} className="flex-1"><Save className="h-4 w-4 mr-2" />Save</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setEditingBlock(null)}>Cancel</Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div 
-                    className="cursor-pointer py-2 group"
-                    onClick={() => setEditingBlock({ hour: block.hour, activity: block.activity || "", category: block.category || "Work" })}
-                  >
-                    <p className={`text-sm ${block.activity ? 'font-medium' : 'text-muted-foreground italic'}`}>
-                      {block.activity || "Empty slot - click to schedule"}
-                    </p>
-                    <div className="mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button variant="link" size="sm" className="p-0 h-auto text-xs">Edit schedule</Button>
-                    </div>
-                  </div>
-                )}
+              <CardContent className="p-4 pt-2">
+                <h3 className="font-bold text-lg">{block.activity}</h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Duration: {differenceInMinutes(parse(block.endTime, "HH:mm", new Date()), parse(block.startTime, "HH:mm", new Date()))} mins
+                </p>
               </CardContent>
+              <CardFooter className="p-4 pt-0 flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <Button variant="ghost" size="sm" onClick={() => { setEditingBlock(block); setIsAddingBlock(true); }}>
+                  Edit
+                </Button>
+                <Button variant="ghost" size="sm" className="text-destructive" onClick={() => handleDeleteBlock(block.id)}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </CardFooter>
             </Card>
           ))}
-        </TabsContent>
-
-        <TabsContent value="review">
-          <Card>
-            <CardHeader>
-              <CardTitle>Daily Time Audit</CardTitle>
-              <CardDescription>Review hours spent per category for {selectedDate}</CardDescription>
-            </CardHeader>
-            <CardContent className="h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stats}>
-                  <XAxis dataKey="name" />
-                  <YAxis label={{ value: 'Hours', angle: -90, position: 'insideLeft' }} />
-                  <Tooltip />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                    {stats.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-            <CardFooter className="flex justify-between border-t p-6">
-              <div className="text-sm">
-                <p className="font-bold">Total Hours Scheduled: {blocks.filter(b => b.activity).length}</p>
-                <p className="text-muted-foreground">Target: 24h</p>
-              </div>
-              <Button variant="outline">Finalize Daily Review</Button>
-            </CardFooter>
-          </Card>
+          {blocks.length === 0 && (
+            <div className="col-span-full py-20 text-center border-2 border-dashed rounded-xl border-muted">
+              <Clock className="h-12 w-12 mx-auto text-muted mb-4 opacity-20" />
+              <p className="text-muted-foreground font-medium">No intervals scheduled yet.</p>
+              <Button variant="link" onClick={() => { setEditingBlock({}); setIsAddingBlock(true); }}>Click here to start</Button>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="stats">
-           <div className="grid gap-4 md:grid-cols-2">
+           <div className="grid gap-6 md:grid-cols-2">
              <Card>
-                <CardHeader><CardTitle>Distribution</CardTitle></CardHeader>
-                <CardContent className="h-[250px]">
+                <CardHeader>
+                  <CardTitle>Hours Distribution</CardTitle>
+                  <CardDescription>Time spent per category</CardDescription>
+                </CardHeader>
+                <CardContent className="h-[300px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
@@ -205,6 +200,7 @@ export default function TimeTracking() {
                         outerRadius={80}
                         paddingAngle={5}
                         dataKey="value"
+                        label={({ name, value }) => `${name}: ${value}h`}
                       >
                         {stats.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -216,17 +212,89 @@ export default function TimeTracking() {
                 </CardContent>
              </Card>
              <Card>
-                <CardHeader><CardTitle>Productivity Score</CardTitle></CardHeader>
-                <CardContent className="flex flex-col items-center justify-center p-12">
-                   <div className="text-6xl font-black text-primary">
-                    {Math.round((blocks.filter(b => b.activity).length / 24) * 100)}%
-                   </div>
-                   <p className="text-muted-foreground mt-2">Schedule Coverage</p>
+                <CardHeader>
+                  <CardTitle>Category Breakdown</CardTitle>
+                  <CardDescription>Total hours calculated for {selectedDate}</CardDescription>
+                </CardHeader>
+                <CardContent className="h-[300px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={stats}>
+                      <XAxis dataKey="name" />
+                      <YAxis label={{ value: 'Hours', angle: -90, position: 'insideLeft' }} />
+                      <Tooltip />
+                      <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                        {stats.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
                 </CardContent>
              </Card>
            </div>
         </TabsContent>
       </Tabs>
+
+      {/* Add/Edit Interval Dialog */}
+      <Dialog open={isAddingBlock} onOpenChange={setIsAddingBlock}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingBlock?.id ? 'Edit Interval' : 'New Time Interval'}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Start Time</Label>
+                <Input 
+                  type="time" 
+                  value={editingBlock?.startTime || ""} 
+                  onChange={e => setEditingBlock({ ...editingBlock, startTime: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>End Time</Label>
+                <Input 
+                  type="time" 
+                  value={editingBlock?.endTime || ""} 
+                  onChange={e => setEditingBlock({ ...editingBlock, endTime: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Activity</Label>
+              <Input 
+                placeholder="What are you doing?" 
+                value={editingBlock?.activity || ""} 
+                onChange={e => setEditingBlock({ ...editingBlock, activity: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Category</Label>
+              <Select 
+                value={editingBlock?.category || "Work"} 
+                onValueChange={val => setEditingBlock({ ...editingBlock, category: val })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select Category" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Work">Work</SelectItem>
+                  <SelectItem value="Learning">Learning</SelectItem>
+                  <SelectItem value="Health">Health</SelectItem>
+                  <SelectItem value="Rest">Rest</SelectItem>
+                  <SelectItem value="Social">Social</SelectItem>
+                  <SelectItem value="Chores">Chores</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={handleSaveBlock} className="w-full">
+              <Save className="h-4 w-4 mr-2" /> Save Interval
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
