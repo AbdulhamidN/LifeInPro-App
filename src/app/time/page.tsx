@@ -1,160 +1,230 @@
+
 "use client"
 
+import { useState, useMemo, useEffect } from "react"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { 
-  Bar, 
-  BarChart, 
-  ResponsiveContainer, 
-  XAxis, 
-  YAxis, 
-  Tooltip,
-  Cell,
-  Pie,
-  PieChart
-} from "recharts"
+import { Badge } from "@/components/ui/badge"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Clock, Plus, AlertTriangle, CheckCircle2, Calendar as CalendarIcon, Save } from "lucide-react"
+import { useFirestore, useUser, useDoc, useCollection } from "@/firebase"
+import { doc, setDoc, collection, query, where, Timestamp } from "firebase/firestore"
+import { format, startOfToday, addHours, startOfHour } from "date-fns"
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie } from "recharts"
 
-const dailyData = [
-  { name: "Work", value: 45 },
-  { name: "Learning", value: 20 },
-  { name: "Fitness", value: 10 },
-  { name: "Sleep", value: 25 },
-]
-
-const weeklyData = [
-  { day: "Mon", hours: 8.5 },
-  { day: "Tue", hours: 7.2 },
-  { day: "Wed", hours: 9.1 },
-  { day: "Thu", hours: 6.8 },
-  { day: "Fri", hours: 7.5 },
-  { day: "Sat", hours: 4.2 },
-  { day: "Sun", hours: 3.1 },
-]
-
-const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#6366f1']
+const HOURS = Array.from({ length: 24 }, (_, i) => i)
 
 export default function TimeTracking() {
+  const { user } = useUser()
+  const db = useFirestore()
+  const [selectedDate, setSelectedDate] = useState(format(new Date(), "yyyy-MM-dd"))
+  const [editingBlock, setEditingBlock] = useState<{ hour: number; activity: string; category: string } | null>(null)
+
+  const schedulePath = user ? `users/${user.uid}/schedules/${selectedDate}` : null
+  const { data: schedule, loading } = useDoc(schedulePath)
+
+  const blocks = useMemo(() => {
+    const existingBlocks = schedule?.blocks || []
+    return HOURS.map(h => {
+      const found = existingBlocks.find((b: any) => b.hour === h)
+      return found || { hour: h, activity: "", category: "Unscheduled", isCompleted: false }
+    })
+  }, [schedule])
+
+  const unscheduledHours = useMemo(() => {
+    return blocks.filter(b => !b.activity || b.category === "Unscheduled").map(b => b.hour)
+  }, [blocks])
+
+  const stats = useMemo(() => {
+    const categories: Record<string, number> = {}
+    blocks.forEach(b => {
+      if (b.activity) {
+        categories[b.category] = (categories[b.category] || 0) + 1
+      }
+    })
+    return Object.entries(categories).map(([name, value]) => ({ name, value }))
+  }, [blocks])
+
+  const handleSaveBlock = () => {
+    if (!editingBlock || !user || !db) return
+    
+    const newBlocks = blocks.map(b => 
+      b.hour === editingBlock.hour ? { ...b, ...editingBlock } : b
+    )
+
+    setDoc(doc(db, `users/${user.uid}/schedules/${selectedDate}`), {
+      date: selectedDate,
+      blocks: newBlocks
+    }, { merge: true })
+    
+    setEditingBlock(null)
+  }
+
+  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#8b5cf6']
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Time Tracking</h1>
-        <p className="text-muted-foreground">Analyze how you spend your most valuable resource.</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Time OS</h1>
+          <p className="text-muted-foreground">Schedule every hour. Eliminate gaps.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Input 
+            type="date" 
+            value={selectedDate} 
+            onChange={(e) => setSelectedDate(e.target.value)}
+            className="w-40"
+          />
+        </div>
       </div>
 
-      <Tabs defaultValue="daily" className="space-y-4">
+      {unscheduledHours.length > 0 && (
+        <Alert variant="destructive" className="bg-destructive/10 border-destructive/20 text-destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Unscheduled Time Detected</AlertTitle>
+          <AlertDescription>
+            You have {unscheduledHours.length} unscheduled hours today: {unscheduledHours.join(", ")}. Fill them now!
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <Tabs defaultValue="schedule" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="daily">Daily</TabsTrigger>
-          <TabsTrigger value="weekly">Weekly</TabsTrigger>
-          <TabsTrigger value="monthly">Monthly</TabsTrigger>
-          <TabsTrigger value="yearly">Yearly</TabsTrigger>
+          <TabsTrigger value="schedule">Daily Schedule</TabsTrigger>
+          <TabsTrigger value="review">End-of-Day Review</TabsTrigger>
+          <TabsTrigger value="stats">Analytics</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="daily" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Activity Distribution</CardTitle>
-                <CardDescription>Today's breakdown by category percentage.</CardDescription>
+        <TabsContent value="schedule" className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {blocks.map((block) => (
+            <Card key={block.hour} className={`relative overflow-hidden transition-all hover:shadow-md ${block.activity ? 'border-primary/20' : 'border-dashed'}`}>
+              <CardHeader className="p-4 pb-2">
+                <div className="flex justify-between items-center">
+                  <Badge variant="outline" className="text-[10px]">
+                    {format(addHours(startOfToday(), block.hour), "hh:00 a")}
+                  </Badge>
+                  {block.activity ? (
+                    <Badge className={block.isCompleted ? "bg-emerald-500" : "bg-primary"}>
+                      {block.category}
+                    </Badge>
+                  ) : (
+                    <Badge variant="secondary" className="bg-muted text-muted-foreground">Gaps</Badge>
+                  )}
+                </div>
               </CardHeader>
-              <CardContent className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={dailyData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={80}
-                      paddingAngle={5}
-                      dataKey="value"
+              <CardContent className="p-4 pt-0">
+                {editingBlock?.hour === block.hour ? (
+                  <div className="space-y-3 mt-2">
+                    <Input 
+                      placeholder="What are you doing?" 
+                      value={editingBlock.activity}
+                      onChange={e => setEditingBlock({...editingBlock, activity: e.target.value})}
+                      autoFocus
+                    />
+                    <select 
+                      className="w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm"
+                      value={editingBlock.category}
+                      onChange={e => setEditingBlock({...editingBlock, category: e.target.value})}
                     >
-                      {dailyData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
+                      <option value="Work">Work</option>
+                      <option value="Learning">Learning</option>
+                      <option value="Health">Health</option>
+                      <option value="Rest">Rest</option>
+                      <option value="Chores">Chores</option>
+                      <option value="Social">Social</option>
+                    </select>
+                    <div className="flex gap-2">
+                      <Button size="sm" onClick={handleSaveBlock} className="flex-1"><Save className="h-4 w-4 mr-2" />Save</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setEditingBlock(null)}>Cancel</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div 
+                    className="cursor-pointer py-2 group"
+                    onClick={() => setEditingBlock({ hour: block.hour, activity: block.activity || "", category: block.category || "Work" })}
+                  >
+                    <p className={`text-sm ${block.activity ? 'font-medium' : 'text-muted-foreground italic'}`}>
+                      {block.activity || "Empty slot - click to schedule"}
+                    </p>
+                    <div className="mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Button variant="link" size="sm" className="p-0 h-auto text-xs">Edit schedule</Button>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Daily Summary</CardTitle>
-                <CardDescription>A qualitative review of your day.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="rounded-md bg-muted p-4">
-                  <p className="text-sm">"Focused heavily on deep work today. Productivity was high in the morning but dipped after lunch. Need to schedule better breaks."</p>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-sm">
-                    <span>Productivity Score</span>
-                    <span className="font-bold">8.5/10</span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span>Focused Hours</span>
-                    <span className="font-bold">6h 15m</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          ))}
         </TabsContent>
 
-        <TabsContent value="weekly" className="space-y-4">
+        <TabsContent value="review">
           <Card>
             <CardHeader>
-              <CardTitle>Weekly Usage</CardTitle>
-              <CardDescription>Hours spent on activities over the past 7 days.</CardDescription>
+              <CardTitle>Daily Time Audit</CardTitle>
+              <CardDescription>Review hours spent per category for {selectedDate}</CardDescription>
             </CardHeader>
-            <CardContent className="h-[400px]">
+            <CardContent className="h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weeklyData}>
-                  <XAxis dataKey="day" />
-                  <YAxis />
+                <BarChart data={stats}>
+                  <XAxis dataKey="name" />
+                  <YAxis label={{ value: 'Hours', angle: -90, position: 'insideLeft' }} />
                   <Tooltip />
-                  <Bar dataKey="hours" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                    {stats.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </CardContent>
+            <CardFooter className="flex justify-between border-t p-6">
+              <div className="text-sm">
+                <p className="font-bold">Total Hours Scheduled: {blocks.filter(b => b.activity).length}</p>
+                <p className="text-muted-foreground">Target: 24h</p>
+              </div>
+              <Button variant="outline">Finalize Daily Review</Button>
+            </CardFooter>
           </Card>
         </TabsContent>
 
-        <TabsContent value="monthly">
-           <Card>
-            <CardHeader>
-              <CardTitle>Monthly Progress</CardTitle>
-              <CardDescription>Summary of time usage for the current month.</CardDescription>
-            </CardHeader>
-            <CardContent>
-               <div className="grid gap-4 md:grid-cols-3">
-                 <div className="p-4 rounded-lg border text-center">
-                   <p className="text-sm text-muted-foreground">Total Hours</p>
-                   <p className="text-2xl font-bold">186h</p>
-                 </div>
-                 <div className="p-4 rounded-lg border text-center">
-                   <p className="text-sm text-muted-foreground">Top Activity</p>
-                   <p className="text-2xl font-bold">Deep Work</p>
-                 </div>
-                 <div className="p-4 rounded-lg border text-center">
-                   <p className="text-sm text-muted-foreground">Goal Met %</p>
-                   <p className="text-2xl font-bold">92%</p>
-                 </div>
-               </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="yearly">
-          <Card>
-            <CardHeader>
-              <CardTitle>Yearly Trends</CardTitle>
-              <CardDescription>Overview of progress across the year.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex items-center justify-center h-[200px]">
-              <p className="text-muted-foreground">Cumulative yearly data visualization will appear here as the year progresses.</p>
-            </CardContent>
-          </Card>
+        <TabsContent value="stats">
+           <div className="grid gap-4 md:grid-cols-2">
+             <Card>
+                <CardHeader><CardTitle>Distribution</CardTitle></CardHeader>
+                <CardContent className="h-[250px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={stats}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={60}
+                        outerRadius={80}
+                        paddingAngle={5}
+                        dataKey="value"
+                      >
+                        {stats.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </CardContent>
+             </Card>
+             <Card>
+                <CardHeader><CardTitle>Productivity Score</CardTitle></CardHeader>
+                <CardContent className="flex flex-col items-center justify-center p-12">
+                   <div className="text-6xl font-black text-primary">
+                    {Math.round((blocks.filter(b => b.activity).length / 24) * 100)}%
+                   </div>
+                   <p className="text-muted-foreground mt-2">Schedule Coverage</p>
+                </CardContent>
+             </Card>
+           </div>
         </TabsContent>
       </Tabs>
     </div>

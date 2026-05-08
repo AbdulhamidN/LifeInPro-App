@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -11,7 +12,7 @@ import {
   FileText,
   Lightbulb,
   Settings,
-  ChevronRight
+  BarChart3
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -31,7 +32,7 @@ import {
 
 const navItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Time Tracking", url: "/time", icon: Clock },
+  { title: "Time OS", url: "/time", icon: Clock },
   { title: "Plans & Goals", url: "/plans", icon: Target },
   { title: "Finance", url: "/finance", icon: Wallet },
   { title: "Events", url: "/events", icon: Calendar },
@@ -44,13 +45,13 @@ export function AppSidebar() {
   const pathname = usePathname()
 
   return (
-    <Sidebar collapsible="icon" className="border-r border-sidebar-border">
+    <Sidebar collapsible="icon" className="border-r border-sidebar-border bg-sidebar">
       <SidebarHeader className="flex items-center justify-center py-6">
         <div className="flex items-center gap-2 group-data-[collapsible=icon]:hidden">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <span className="text-xl font-bold">L</span>
           </div>
-          <span className="text-xl font-bold tracking-tight text-white">LifePro</span>
+          <span className="text-xl font-bold tracking-tight text-sidebar-foreground">LifePro</span>
         </div>
         <div className="hidden group-data-[collapsible=icon]:flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <span className="text-xl font-bold">L</span>
@@ -58,7 +59,7 @@ export function AppSidebar() {
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel className="text-sidebar-foreground/50">Navigation</SidebarGroupLabel>
+          <SidebarGroupLabel className="text-sidebar-foreground/50">Core Modules</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {navItems.map((item) => (

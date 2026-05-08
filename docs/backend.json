@@ -1,0 +1,100 @@
+
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "User specific settings and plan templates.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "planTemplate": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "hour": { "type": "number" },
+              "activity": { "type": "string" },
+              "category": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "DailySchedule": {
+      "title": "Daily Schedule",
+      "description": "The hourly schedule for a specific day.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "format": "date" },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "hour": { "type": "number" },
+              "activity": { "type": "string" },
+              "category": { "type": "string" },
+              "isCompleted": { "type": "boolean" }
+            }
+          }
+        },
+        "review": { "type": "string" }
+      },
+      "required": ["date", "blocks"]
+    },
+    "MonthlyBudget": {
+      "title": "Monthly Budget",
+      "description": "Budget limits and categories for a specific month.",
+      "type": "object",
+      "properties": {
+        "monthId": { "type": "string", "description": "Format: YYYY-MM" },
+        "totalLimit": { "type": "number" },
+        "plannedCategories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "allocated": { "type": "number" }
+            }
+          }
+        }
+      },
+      "required": ["monthId", "totalLimit"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A single financial transaction.",
+      "type": "object",
+      "properties": {
+        "amount": { "type": "number" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "monthId": { "type": "string" }
+      },
+      "required": ["amount", "category", "date", "monthId"]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile and global settings."
+    },
+    "/users/{userId}/schedules/{date}": {
+      "schema": "DailySchedule",
+      "description": "Daily hourly schedules."
+    },
+    "/users/{userId}/budgets/{monthId}": {
+      "schema": "MonthlyBudget",
+      "description": "Monthly budget planning."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Individual expenses logged by the user."
+    }
+  }
+}
